@@ -3,8 +3,10 @@ services:
     image: postgres:16-alpine
     container_name: lifelink-postgres
     restart: unless-stopped
-    env_file:
-      - ./database/.env
+    environment:
+      POSTGRES_DB: lifelink
+      POSTGRES_USER: lifelink_app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
     ports:
       - "5432:5432"
     volumes:
