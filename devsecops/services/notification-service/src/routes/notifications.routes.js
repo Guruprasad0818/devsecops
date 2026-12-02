@@ -4,7 +4,7 @@ import jwt from 'jsonwebtoken'
 import { authenticate, authorize } from '../middleware/auth.js'
 import { validate } from '../middleware/validate.js'
 import { findMatchingDonors } from '../matching.js'
-import { createNotification, listNotifications, updateNotificationStatus } from '../store.js'
+import { createNotification, listNotifications, updateNotificationStatus, respondToNotification } from '../store.js'
 import { sendEmail } from '../email.js'
 
 const router = Router()
@@ -12,6 +12,16 @@ const router = Router()
 router.get('/history', authenticate, async (req, res) => {
   const recipientId = req.user.role === 'admin' ? undefined : req.user.sub
   res.json({ notifications: await listNotifications(recipientId) })
+})
+
+router.post('/:id/respond', authenticate, authorize('donor'), [
+  body('response').isIn(['accepted', 'declined']),
+], validate, async (req, res) => {
+  const result = await respondToNotification(req.params.id, req.user.sub, req.body.response)
+  if (result.type === 'not_found') return res.status(404).json({ error: 'Notification not found' })
+  if (result.type === 'forbidden') return res.status(403).json({ error: 'This notification belongs to another donor' })
+  if (result.type === 'duplicate') return res.status(409).json({ error: 'You have already responded to this request' })
+  res.status(201).json({ response: result.response })
 })
 
 router.post('/match', authenticate, authorize('hospital', 'admin'), [

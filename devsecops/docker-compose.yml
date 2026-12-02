@@ -18,6 +18,16 @@ services:
       timeout: 5s
       retries: 10
 
+  db-migrate:
+    build: ./database
+    environment:
+      DATABASE_URL: postgresql://lifelink_app:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/lifelink
+      RUN_SEEDS: ${RUN_SEEDS:-false}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
   user-service:
     build: ./services/user-service
     environment:
@@ -28,6 +38,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
     expose:
       - "3001"
     healthcheck:
@@ -52,6 +64,8 @@ services:
         condition: service_healthy
       notification-service:
         condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
     expose:
       - "3002"
     healthcheck:
@@ -72,6 +86,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
     expose:
       - "3003"
     healthcheck:

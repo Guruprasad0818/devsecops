@@ -15,6 +15,61 @@ function rowNotification(row) {
   }
 }
 
+export async function respondToNotification(notificationId, donorId, response) {
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    const notificationResult = await client.query(
+      'SELECT * FROM notifications WHERE id=$1',
+      [Number(notificationId)],
+    )
+    if (!notificationResult.rowCount) {
+      await client.query('ROLLBACK')
+      return { type: 'not_found' }
+    }
+    const notification = notificationResult.rows[0]
+    if (String(notification.recipient_id) !== String(donorId)) {
+      await client.query('ROLLBACK')
+      return { type: 'forbidden' }
+    }
+    const duplicate = await client.query(
+      'SELECT 1 FROM donor_responses WHERE blood_request_id=$1 AND donor_id=$2',
+      [notification.blood_request_id, Number(donorId)],
+    )
+    if (duplicate.rowCount) {
+      await client.query('ROLLBACK')
+      return { type: 'duplicate' }
+    }
+    const responseResult = await client.query(`
+      INSERT INTO donor_responses
+        (notification_id,blood_request_id,donor_id,response)
+      VALUES ($1,$2,$3,$4)
+      RETURNING *
+    `, [Number(notificationId), notification.blood_request_id, Number(donorId), response])
+    await client.query(
+      'UPDATE notifications SET is_read=TRUE, read_at=CURRENT_TIMESTAMP WHERE id=$1',
+      [Number(notificationId)],
+    )
+    await client.query('COMMIT')
+    return {
+      type: 'success',
+      response: {
+        id: String(responseResult.rows[0].id),
+        notificationId: String(responseResult.rows[0].notification_id),
+        bloodRequestId: String(responseResult.rows[0].blood_request_id),
+        donorId: String(responseResult.rows[0].donor_id),
+        response: responseResult.rows[0].response,
+        respondedAt: responseResult.rows[0].responded_at?.toISOString?.() || responseResult.rows[0].responded_at,
+      },
+    }
+  } catch (error) {
+    await client.query('ROLLBACK')
+    throw error
+  } finally {
+    client.release()
+  }
+}
+
 export async function createNotification(input) {
   const dbStatus = input.status === 'logged' || input.status === 'sent' ? input.status : 'failed'
   const result = await pool.query(`INSERT INTO notifications

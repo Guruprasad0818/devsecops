@@ -1,0 +1,42 @@
+CREATE TABLE IF NOT EXISTS users (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  email VARCHAR(255) NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  role VARCHAR(20) NOT NULL CHECK (role IN ('donor', 'hospital', 'admin')),
+  location VARCHAR(100) NOT NULL,
+  blood_group VARCHAR(3),
+  hospital_name VARCHAR(150),
+  verified BOOLEAN NOT NULL DEFAULT FALSE,
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS blood_requests (
+  id BIGSERIAL PRIMARY KEY,
+  hospital_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  hospital_name VARCHAR(150) NOT NULL,
+  blood_group VARCHAR(3) NOT NULL,
+  units INTEGER NOT NULL CHECK (units BETWEEN 1 AND 100),
+  location VARCHAR(100) NOT NULL,
+  urgency VARCHAR(20) NOT NULL CHECK (urgency IN ('Critical', 'Urgent', 'Moderate')),
+  notes VARCHAR(500),
+  status VARCHAR(20) NOT NULL DEFAULT 'active',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id BIGSERIAL PRIMARY KEY,
+  recipient_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  recipient_email VARCHAR(255),
+  blood_request_id BIGINT NOT NULL REFERENCES blood_requests(id) ON DELETE CASCADE,
+  hospital_name VARCHAR(150) NOT NULL,
+  blood_group VARCHAR(3) NOT NULL,
+  location VARCHAR(100) NOT NULL,
+  status VARCHAR(20) NOT NULL CHECK (status IN ('sent', 'logged', 'failed')),
+  is_read BOOLEAN NOT NULL DEFAULT FALSE,
+  read_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

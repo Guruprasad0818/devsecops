@@ -107,3 +107,40 @@ test('deletes an owned request', async () => {
   const missing = await request(app).get(`/api/requests/${created.body.request.id}`)
   assert.equal(missing.status, 404)
 })
+
+test('hospital sees only donor responses for its own request', async () => {
+  const pool = new (await import('pg')).default.Pool({
+    connectionString: process.env.DATABASE_URL,
+  })
+  await pool.query(`
+    INSERT INTO users (id,name,email,password_hash,role,location,blood_group,verified,active)
+    VALUES (201,'Fictional Response Donor','response.donor@example.com','test','donor','Test West','O+',TRUE,TRUE)
+    ON CONFLICT (id) DO NOTHING
+  `)
+  await pool.query(`
+    INSERT INTO blood_requests (id,hospital_id,hospital_name,blood_group,units,location,urgency,status)
+    VALUES (201,103,'Response Hospital','O+',2,'Test West','Urgent','active')
+    ON CONFLICT (id) DO NOTHING
+  `)
+  await pool.query(`
+    INSERT INTO notifications (id,recipient_id,recipient_email,blood_request_id,hospital_name,blood_group,location,status,is_read)
+    VALUES (201,201,'response.donor@example.com',201,'Response Hospital','O+','Test West','logged',TRUE)
+    ON CONFLICT (id) DO NOTHING
+  `)
+  await pool.query(`
+    INSERT INTO donor_responses (notification_id,blood_request_id,donor_id,response)
+    VALUES (201,201,201,'accepted')
+    ON CONFLICT (notification_id) DO NOTHING
+  `)
+  await pool.end()
+
+  const owned = await request(app).get('/api/requests/201/responses')
+    .set('Authorization', `Bearer ${token('hospital', '103')}`)
+  assert.equal(owned.status, 200)
+  assert.equal(owned.body.responses.length, 1)
+  assert.equal(owned.body.responses[0].response, 'accepted')
+
+  const wrongHospital = await request(app).get('/api/requests/201/responses')
+    .set('Authorization', `Bearer ${token('hospital', '104')}`)
+  assert.equal(wrongHospital.status, 403)
+})

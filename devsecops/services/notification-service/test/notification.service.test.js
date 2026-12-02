@@ -104,3 +104,51 @@ test('blocks notification matching for donors', async () => {
     .send({ bloodRequestId: '1', hospitalName: 'Test Hospital', bloodGroup: 'O+', location: 'Test' })
   assert.equal(response.status, 403)
 })
+
+test('matched donor can accept once, wrong donor is forbidden, duplicate is rejected', async () => {
+  const match = await request(app).post('/api/notifications/match')
+    .set('Authorization', `Bearer ${token()}`)
+    .send({
+      bloodRequestId: '101',
+      hospitalName: 'Fictional Test Hospital',
+      bloodGroup: 'O+',
+      location: 'Test Central District',
+      units: 2,
+      urgency: 'Critical',
+    })
+  assert.equal(match.status, 201)
+  const notificationId = match.body.notifications[0].id
+
+  const wrongDonor = await request(app).post(`/api/notifications/${notificationId}/respond`)
+    .set('Authorization', `Bearer ${token('donor', '2')}`)
+    .send({ response: 'accepted' })
+  assert.equal(wrongDonor.status, 403)
+
+  const unauthorized = await request(app).post(`/api/notifications/${notificationId}/respond`)
+    .set('Authorization', `Bearer ${token('hospital', '101')}`)
+    .send({ response: 'accepted' })
+  assert.equal(unauthorized.status, 403)
+
+  const success = await request(app).post(`/api/notifications/${notificationId}/respond`)
+    .set('Authorization', `Bearer ${token('donor', '1')}`)
+    .send({ response: 'accepted' })
+  assert.equal(success.status, 201)
+  assert.equal(success.body.response.response, 'accepted')
+
+  const duplicate = await request(app).post(`/api/notifications/${notificationId}/respond`)
+    .set('Authorization', `Bearer ${token('donor', '1')}`)
+    .send({ response: 'declined' })
+  assert.equal(duplicate.status, 409)
+
+  const history = await request(app).get('/api/notifications/history')
+    .set('Authorization', `Bearer ${token('donor', '1')}`)
+  assert.equal(history.status, 200)
+  assert.equal(history.body.notifications[0].isRead, true)
+})
+
+test('responding to an unknown notification returns not found', async () => {
+  const response = await request(app).post('/api/notifications/999999/respond')
+    .set('Authorization', `Bearer ${token('donor', '1')}`)
+    .send({ response: 'declined' })
+  assert.equal(response.status, 404)
+})
